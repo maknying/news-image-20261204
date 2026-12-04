@@ -38,7 +38,7 @@ _STORED_IMAGE = os.path.join(_SCRIPT_DIR, "entry.png")
 # value so a damaged or swapped image is rejected loudly instead of
 # being submitted quietly.
 _EXPECTED_DIGEST = (
-    "1ec4ff26b253c640a514d013e38c567001619af9bc0f7c65e84577b288a3b175"
+    "23831df58fb4f513f6ad28869465c8467d2bf0280afb79ea3b798048efa75f13"
 )
 
 _OUTPUT_NAME = "entry.png"
