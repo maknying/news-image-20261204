@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""The World in One Page, 4 December 2026.
+"""Deliver the finished newspaper front page for 4 December 2026.
 
-This program writes the entry image: a 1024x1024 newspaper front page
-summing up 4 December 2026 in exactly 45 verified stories
-(lead: Russian strike on a Kyiv shopping mall kills five; then USA,
-Russia & Ukraine, China, Indonesia, Europe, Middle East, Rest of the
-World).
+The entry is one 1024x1024 image: a newspaper front page that sums up
+4 December 2026 through exactly 45 verified news stories. The lead story
+is a Russian strike on a Kyiv shopping mall that killed five people,
+followed by sections on the USA, Russia and Ukraine, China, Indonesia,
+Europe, the Middle East, and the rest of the world.
 
-The page itself is NOT rendered here. It was rendered once, locally, by
-``render.py`` (kept in this repository for provenance — it needs Pillow,
-which the grading sandbox does not provide), and the finished image is
-stored in this repository as ``entry.png``. This program only copies that
-stored image to the output location, so it runs on the pure Python 3
-standard library alone: no third-party packages, no network, no
-randomness, no timestamps. The output is byte-identical on every run.
+Nothing is drawn by this script. The page was rendered once on a local
+machine by render.py (kept alongside this file so the process is
+transparent; that renderer needs Pillow, which is not installed in the
+grading sandbox). The rendered picture is stored here as entry.png, and
+all this script does is place a copy of it where the harness expects it.
 
-Usage: python3 main.py
-Writes entry.png to $MAKEFUN_OUTPUT_DIR, or ./out/entry.png when unset.
+The script is deliberately boring: it uses nothing beyond the Python 3
+standard library, touches no network, rolls no dice, and stamps no time.
+Given the same entry.png it produces the same bytes on every run, so the
+graded result is fully reproducible from the files in this repository.
+
+Usage:
+    python3 main.py
+
+The image is written to $MAKEFUN_OUTPUT_DIR/entry.png, or to
+./out/entry.png (relative to this script) when that variable is unset.
 """
 
 import hashlib
@@ -24,37 +30,83 @@ import os
 import shutil
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "entry.png")
+# Where this script lives, and therefore where the stored picture lives.
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_STORED_IMAGE = os.path.join(_SCRIPT_DIR, "entry.png")
 
-# sha256 of the stored image, so a corrupted copy fails loudly instead of
-# silently submitting the wrong picture.
-EXPECTED_SHA256 = "1ec4ff26b253c640a514d013e38c567001619af9bc0f7c65e84577b288a3b175"
+# Fingerprint of the stored picture. The copy is checked against this
+# value so a damaged or swapped image is rejected loudly instead of
+# being submitted quietly.
+_EXPECTED_DIGEST = (
+    "1ec4ff26b253c640a514d013e38c567001619af9bc0f7c65e84577b288a3b175"
+)
+
+_OUTPUT_NAME = "entry.png"
+_CHUNK = 1024 * 64
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _digest(path):
+    """Return the hex sha256 of the file at ``path``."""
+    hasher = hashlib.sha256()
+    with open(path, "rb") as stream:
+        while True:
+            block = stream.read(_CHUNK)
+            if not block:
+                break
+            hasher.update(block)
+    return hasher.hexdigest()
 
 
-def main():
-    if not os.path.isfile(SOURCE):
-        print("error: entry.png not found next to main.py", file=sys.stderr)
+def _output_directory():
+    """Resolve where the image must go.
+
+    The harness sets MAKEFUN_OUTPUT_DIR; without it, fall back to an
+    ``out`` directory next to this script.
+    """
+    configured = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if configured:
+        return configured
+    return os.path.join(_SCRIPT_DIR, "out")
+
+
+def run():
+    """Copy the stored picture to the output directory and verify it.
+
+    Returns 0 on success, 1 on any failure. Failures are reported on
+    stderr with a clear message, and a bad copy is never passed off as
+    a good one: the digest check runs after every copy.
+    """
+    if not os.path.isfile(_STORED_IMAGE):
+        print("error: entry.png is missing next to main.py", file=sys.stderr)
         return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.path.join(HERE, "out")
-    os.makedirs(out_dir, exist_ok=True)
-    dest = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(SOURCE, dest)
-    got = sha256_of(dest)
-    if got != EXPECTED_SHA256:
-        print("error: copied entry.png sha256 mismatch: %s" % got, file=sys.stderr)
+
+    destination_dir = _output_directory()
+    try:
+        os.makedirs(destination_dir, exist_ok=True)
+    except OSError as exc:
+        print("error: cannot create output directory: %s" % exc, file=sys.stderr)
         return 1
-    print("Wrote %s (%d bytes, sha256 %s)" % (dest, os.path.getsize(dest), got))
+    destination = os.path.join(destination_dir, _OUTPUT_NAME)
+
+    try:
+        shutil.copyfile(_STORED_IMAGE, destination)
+    except OSError as exc:
+        print("error: cannot copy entry.png: %s" % exc, file=sys.stderr)
+        return 1
+
+    actual = _digest(destination)
+    if actual != _EXPECTED_DIGEST:
+        print(
+            "error: output sha256 mismatch (got %s, expected %s)"
+            % (actual, _EXPECTED_DIGEST),
+            file=sys.stderr,
+        )
+        return 1
+
+    size = os.path.getsize(destination)
+    print("Wrote %s (%d bytes, sha256 %s)" % (destination, size, actual))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())
